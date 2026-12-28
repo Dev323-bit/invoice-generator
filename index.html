@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Invoice Generator — aura-hub</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style id="dynamicPageSize">
+        @page {
+            size: A4 portrait;
+            margin: 12mm;
+        }
+    </style>
+</head>
+
+<body>
+    <header class="app-header no-print">
+        <div class="brand">
+            <span class="brand-mark">A</span>
+            <div>
+                <h1>Invoice Generator</h1>
+                <p class="subtitle">Zero-backend GST &amp; freelance billing · 100% local in your browser</p>
+            </div>
+        </div>
+        <div class="header-actions">
+            <button type="button" class="btn btn-ghost" id="btnNewInvoice">New</button>
+            <button type="button" class="btn btn-ghost" id="btnSaveHistory">Save Copy</button>
+            <button type="button" class="btn btn-ghost" id="btnExportJson">Backup JSON</button>
+            <button type="button" class="btn btn-ghost" id="btnImportJson">Restore JSON</button>
+            <input type="file" id="importJsonFile" accept="application/json,.json" hidden />
+            <button type="button" class="btn btn-ghost" id="btnCopySummary">WhatsApp Summary</button>
+            <button type="button" class="btn btn-ghost" id="btnThemeToggle" title="Toggle editor theme">Theme</button>
+            <button type="button" class="btn btn-primary" id="btnPrintPdf">Print / Save PDF</button>
+        </div>
+    </header>
+
+    <main class="workspace">
+        <!-- LEFT: EDITOR PANEL -->
+        <section class="editor-panel no-print" aria-label="Invoice Editor">
+            <div class="panel-card">
+                <div class="card-head">
+                    <h2>Document &amp; Tax Setup</h2>
+                    <span class="badge" id="taxRegimeBadge">GST Auto</span>
+                </div>
+                <div class="grid-3">
+                    <label class="field">
+                        <span>Document Type</span>
+                        <select id="docType">
+                            <option value="TAX INVOICE">Tax Invoice</option>
+                            <option value="PROFORMA INVOICE">Proforma Invoice</option>
+                            <option value="BILL OF SUPPLY">Bill of Supply (Rule 49)</option>
+                            <option value="RECEIPT">Payment Receipt</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>Invoice No. (max 16 chars)</span>
+                        <input type="text" id="invoiceNo" maxlength="16" placeholder="INV/26-27/001" />
+                        <small class="hint" id="invoiceNoStatus">Valid Rule 46 serial format</small>
+                    </label>
+                    <label class="field">
+                        <span>Currency</span>
+                        <select id="currency">
+                            <option value="INR">INR (₹)</option>
+                            <option value="USD">USD ($)</option>
+                            <option value="EUR">EUR (€)</option>
+                            <option value="GBP">GBP (£)</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="grid-3">
+                    <label class="field">
+                        <span>Issue Date</span>
+                        <input type="date" id="issueDate" />
+                    </label>
+                    <label class="field">
+                        <span>Due Date</span>
+                        <input type="date" id="dueDate" />
+                    </label>
+                    <label class="field">
+                        <span>Paper Size (PDF)</span>
+                        <select id="pageSize">
+                            <option value="A4">A4 (210 × 297 mm)</option>
+                            <option value="Letter">US Letter (8.5 × 11 in)</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="grid-3">
+                    <label class="field">
+                        <span>Tax Mode</span>
+                        <select id="taxMode">
+                            <option value="GST_AUTO">GST Auto (State Match)</option>
+                            <option value="INTRA">Force CGST + SGST</option>
+                            <option value="IGST">Force IGST</option>
+                            <option value="EXPORT_LUT">Export under LUT (0%)</option>
+                            <option value="FLAT">Flat Tax (International)</option>
+                            <option value="NONE">No Tax</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>Reverse Charge</span>
+                        <select id="reverseCharge">
+                            <option value="No">No</option>
+                            <option value="Yes">Yes</option>
+                        </select>
+                    </label>
+                    <label class="field" id="flatTaxWrap" hidden>
+                        <span>Flat Tax Rate (%)</span>
+                        <input type="number" id="flatTaxRate" min="0" max="100" step="0.01" value="0" />
+                    </label>
+                    <label class="field" id="lutWrap" hidden>
+                        <span>LUT / Bond Reference</span>
+                        <input type="text" id="lutNumber" placeholder="AD290426000000X" />
+                    </label>
+                    <label class="field checkbox-field" id="roundOffWrap">
+                        <input type="checkbox" id="roundOffEnabled" />
+                        <span>Round grand total to nearest whole unit</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="panel-card">
+                <div class="card-head">
+                    <h2>Supplier (From)</h2>
+                    <div class="card-actions">
+                        <button type="button" class="btn btn-sm btn-ghost" id="btnSaveProfile">Save Profile</button>
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span>Business / Freelancer Name</span>
+                        <input type="text" id="supplierName" placeholder="Aarav Studio" />
+                    </label>
+                    <label class="field">
+                        <span>State / Place of Origin</span>
+                        <select id="supplierState"></select>
+                    </label>
+                </div>
+                <label class="field">
+                    <span>Address</span>
+                    <textarea id="supplierAddress" rows="2" placeholder="Street, City, PIN Code"></textarea>
+                </label>
+                <div class="grid-2">
+                    <label class="field">
+                        <span>GSTIN (15 chars, optional)</span>
+                        <input type="text" id="supplierGstin" maxlength="15" placeholder="33AAACC1206D1ZN" />
+                        <small class="hint" id="supplierGstinStatus"></small>
+                    </label>
+                    <label class="field">
+                        <span>PAN (optional)</span>
+                        <input type="text" id="supplierPan" maxlength="10" placeholder="AAACC1206D" />
+                    </label>
+                </div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span>Email</span>
+                        <input type="email" id="supplierEmail" placeholder="billing@example.com" />
+                    </label>
+                    <label class="field">
+                        <span>Phone</span>
+                        <input type="tel" id="supplierPhone" placeholder="+91 98765 43210" />
+                    </label>
+                </div>
+                <div class="logo-row">
+                    <label class="btn btn-sm btn-ghost file-btn">
+                        Upload Logo (auto-resized)
+                        <input type="file" id="logoUpload" accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            hidden />
+                    </label>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btnRemoveLogo">Remove Logo</button>
+                    <small class="hint">Downscaled via Canvas (max 320px) to conserve localStorage quota.</small>
+                </div>
+            </div>
+
+            <div class="panel-card">
+                <div class="card-head">
+                    <h2>Client (Bill To)</h2>
+                    <div class="card-actions">
+                        <select id="clientPresetSelect" aria-label="Load saved client">
+                            <option value="">Load saved client...</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-ghost" id="btnSaveClient">Save Client</button>
+                        <button type="button" class="btn btn-sm btn-ghost" id="btnDeleteClient"
+                            title="Delete selected client">Del</button>
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span>Client / Company Name</span>
+                        <input type="text" id="clientName" placeholder="Acme Pvt Ltd" />
+                    </label>
+                    <label class="field">
+                        <span>Place of Supply (State / UT)</span>
+                        <select id="clientState"></select>
+                    </label>
+                </div>
+                <label class="field">
+                    <span>Billing Address</span>
+                    <textarea id="clientAddress" rows="2" placeholder="Client address, city, postal code"></textarea>
+                </label>
+                <div class="grid-3">
+                    <label class="field">
+                        <span>Country</span>
+                        <input type="text" id="clientCountry" value="India" placeholder="India" />
+                    </label>
+                    <label class="field">
+                        <span>Client GSTIN / UIN</span>
+                        <input type="text" id="clientGstin" maxlength="15" placeholder="27AAPFU0939F1ZV" />
+                        <small class="hint" id="clientGstinStatus"></small>
+                    </label>
+                    <label class="field">
+                        <span>Client Email</span>
+                        <input type="email" id="clientEmail" placeholder="accounts@acme.in" />
+                    </label>
+                </div>
+                <label class="field">
+                    <span>Delivery / Ship To (optional, if different from Place of Supply)</span>
+                    <input type="text" id="shipToAddress" placeholder="Leave blank if same as billing address" />
+                </label>
+            </div>
+
+            <div class="panel-card">
+                <div class="card-head">
+                    <h2>Line Items</h2>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnAddItem">+ Add Item</button>
+                </div>
+                <div class="items-scroll">
+                    <table class="editor-items-table">
+                        <thead>
+                            <tr>
+                                <th>Description</th>
+                                <th style="width:92px;">HSN/SAC</th>
+                                <th style="width:74px;">Qty</th>
+                                <th style="width:68px;">Unit</th>
+                                <th style="width:96px;">Rate</th>
+                                <th style="width:68px;">Disc %</th>
+                                <th style="width:68px;">Tax %</th>
+                                <th style="width:36px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="itemsTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="panel-card">
+                <div class="card-head">
+                    <h2>Payment Details &amp; Notes</h2>
+                </div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span>UPI ID (VPA, INR only)</span>
+                        <input type="text" id="upiVpa" placeholder="name@okaxis" />
+                    </label>
+                    <label class="field">
+                        <span>UPI Payee Name</span>
+                        <input type="text" id="upiPayeeName" placeholder="Aarav Studio" />
+                    </label>
+                </div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span>Bank Name</span>
+                        <input type="text" id="bankName" placeholder="HDFC Bank" />
+                    </label>
+                    <label class="field">
+                        <span>Account Number / IBAN</span>
+                        <input type="text" id="bankAccount" placeholder="50100000000000" />
+                    </label>
+                </div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span>IFSC Code (India)</span>
+                        <input type="text" id="bankIfsc" placeholder="HDFC0001234" />
+                    </label>
+                    <label class="field">
+                        <span>SWIFT / BIC (International)</span>
+                        <input type="text" id="bankSwift" placeholder="HDFCINBBXXX" />
+                    </label>
+                </div>
+                <div class="grid-2">
+                    <label class="field">
+                        <span>Payment Terms</span>
+                        <input type="text" id="paymentTerms" placeholder="Net 15 days from issue date" />
+                    </label>
+                    <label class="field">
+                        <span>Authorised Signatory</span>
+                        <input type="text" id="signatoryName" placeholder="Proprietor / Founder" />
+                    </label>
+                </div>
+                <label class="field">
+                    <span>Notes / Remarks</span>
+                    <textarea id="invoiceNotes" rows="2" placeholder="Thank you for your business."></textarea>
+                </label>
+            </div>
+
+            <div class="panel-card">
+                <div class="card-head">
+                    <h2>Saved Invoices (Local History)</h2>
+                    <small class="hint">Stored in browser localStorage</small>
+                </div>
+                <div id="historyList" class="history-list"></div>
+            </div>
+        </section>
+
+        <!-- RIGHT: LIVE PRINT-READY PREVIEW -->
+        <section class="preview-panel" aria-label="Invoice Preview">
+            <article class="invoice-sheet" id="invoicePreview">
+                <header class="sheet-header">
+                    <div class="sheet-brand">
+                        <img id="pvLogo" class="sheet-logo" alt="Supplier Logo" hidden />
+                        <div>
+                            <h2 id="pvSupplierName">Your Business Name</h2>
+                            <p id="pvSupplierAddress" class="pre-line muted"></p>
+                            <p id="pvSupplierMeta" class="meta-line"></p>
+                            <p id="pvSupplierContact" class="meta-line muted"></p>
+                        </div>
+                    </div>
+                    <div class="sheet-title-block">
+                        <div class="sheet-doc-type" id="pvDocType">TAX INVOICE</div>
+                        <div class="sheet-copy-mark" id="pvCopyMark">Original for Recipient</div>
+                        <dl class="sheet-meta-dl">
+                            <div>
+                                <dt>Invoice No.</dt>
+                                <dd id="pvInvoiceNo">—</dd>
+                            </div>
+                            <div>
+                                <dt>Issue Date</dt>
+                                <dd id="pvIssueDate">—</dd>
+                            </div>
+                            <div>
+                                <dt>Due Date</dt>
+                                <dd id="pvDueDate">—</dd>
+                            </div>
+                            <div>
+                                <dt>Reverse Charge</dt>
+                                <dd id="pvReverseCharge">No</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </header>
+
+                <div id="pvEndorsement" class="endorsement-box" hidden></div>
+
+                <section class="sheet-parties">
+                    <div class="party-box">
+                        <div class="box-label">Bill To</div>
+                        <strong id="pvClientName">Client Name</strong>
+                        <p id="pvClientAddress" class="pre-line muted"></p>
+                        <p id="pvClientMeta" class="meta-line"></p>
+                        <p id="pvPlaceOfSupply" class="meta-line"></p>
+                    </div>
+                    <div class="party-box" id="pvShipToBox" hidden>
+                        <div class="box-label">Ship To / Delivery Address</div>
+                        <p id="pvShipToAddress" class="pre-line"></p>
+                    </div>
+                </section>
+
+                <table class="sheet-table">
+                    <thead id="pvItemsThead"></thead>
+                    <tbody id="pvItemsTbody"></tbody>
+                </table>
+
+                <section class="sheet-bottom">
+                    <div class="sheet-payment">
+                        <div class="box-label">Payment Details</div>
+                        <div id="pvPaymentDetails" class="payment-lines"></div>
+                        <div id="pvUpiWrap" class="upi-box" hidden>
+                            <span>UPI Link: </span>
+                            <a id="pvUpiLink" href="#" rel="noopener">Pay via UPI</a>
+                            <span class="muted upi-note">(Opens mobile UPI app; unsigned intent link)</span>
+                        </div>
+                        <div class="notes-block">
+                            <div class="box-label">Terms &amp; Notes</div>
+                            <p id="pvTerms" class="muted"></p>
+                            <p id="pvNotes" class="pre-line muted"></p>
+                        </div>
+                    </div>
+
+                    <div class="sheet-totals">
+                        <table class="totals-table" id="pvTotalsTable"></table>
+                        <div class="words-box">
+                            <div class="box-label">Amount in Words</div>
+                            <p id="pvAmountWords">Zero Only</p>
+                        </div>
+                    </div>
+                </section>
+
+                <footer class="sheet-footer">
+                    <div class="footer-note">
+                        <p>Computer-generated document. Check GSTIN registration status on the official GST portal
+                            before claiming ITC.</p>
+                    </div>
+                    <div class="signature-box">
+                        <div class="sig-for" id="pvSigFor">For Your Business Name</div>
+                        <div class="sig-line"></div>
+                        <div class="sig-label" id="pvSigLabel">Authorised Signatory</div>
+                    </div>
+                </footer>
+            </article>
+        </section>
+    </main>
+
+    <!-- SUMMARY MODAL -->
+    <div class="modal-backdrop no-print" id="summaryModal" hidden>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="summaryModalTitle">
+            <div class="card-head">
+                <h2 id="summaryModalTitle">WhatsApp / Plain-Text Summary</h2>
+                <button type="button" class="btn btn-sm btn-ghost" id="btnCloseSummary">Close</button>
+            </div>
+            <textarea id="summaryOutput" rows="12" readonly></textarea>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" id="btnOpenWhatsapp">Open in WhatsApp</button>
+                <button type="button" class="btn btn-primary" id="btnCopyModalSummary">Copy Text</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast no-print" id="storageNotice" role="status" aria-live="polite" hidden></div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
